@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Fensterprofil & Verglasungs-Explorer</title>
+  <meta name="description" content="Interaktive 3D-Visualisierung von Fensterprofilen (1-fach, 2-fach und 3-fach Verglasung) mit Modernisierungs-Regler, Wärmestrom-, Thermografie- und Schallschutz-Simulation." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">3D</div>
+        <div>
+          <h1>Fensterprofil &amp; Verglasungs-Explorer</h1>
+          <p class="subtitle">Interaktive Querschnitts- &amp; Bauphysik-Visualisierung</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnToggleHotspots" class="chip-btn active" title="Interaktive Info-Punkte ein-/ausblenden">
+          <span class="dot"></span> Hotspots
+        </button>
+        <button id="btnToggleXray" class="chip-btn" title="Röntgenblick für Stahlkern & Glasfalz">
+          🔍 Röntgenblick
+        </button>
+        <button id="btnResetCamera" class="chip-btn" title="Kamera auf Standardansicht zurücksetzen">
+          🎯 Ansicht zentrieren
+        </button>
+        <button id="btnOpenMatrix" class="primary-btn">
+          📊 1 / 2 / 3-fach Vergleich
+        </button>
+      </div>
+    </header>
+
+    <main class="viewport-wrap">
+      <canvas id="threeCanvas"></canvas>
+      <div id="hotspotLayer" class="hotspot-layer"></div>
+
+      <aside class="panel panel-left">
+        <div class="panel-section">
+          <div class="section-title">Verglasungsart wählen</div>
+          <div class="segmented" id="glazingSelector">
+            <button data-glazing="1" class="seg-btn">
+              <strong>1-fach</strong>
+              <span>Altbau</span>
+            </button>
+            <button data-glazing="2" class="seg-btn">
+              <strong>2-fach</strong>
+              <span>Wärmeschutz</span>
+            </button>
+            <button data-glazing="3" class="seg-btn active">
+              <strong>3-fach</strong>
+              <span>Passivhaus</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-title">Rahmenmaterial &amp; Profil</div>
+          <div class="material-grid" id="materialSelector">
+            <button data-mat="wood_natural" class="mat-btn">
+              <span class="swatch swatch-wood-nat"></span>
+              <div>
+                <strong>Holz Natur</strong>
+                <small>Eiche / Kiefer massiv</small>
+              </div>
+            </button>
+            <button data-mat="wood_glazed" class="mat-btn">
+              <span class="swatch swatch-wood-glz"></span>
+              <div>
+                <strong>Holz Lasiert</strong>
+                <small>Nussbaum Lasur</small>
+              </div>
+            </button>
+            <button data-mat="pvc_white" class="mat-btn active">
+              <span class="swatch swatch-pvc-wht"></span>
+              <div>
+                <strong>Kunststoff Weiß</strong>
+                <small>Mehrkammer-PVC</small>
+              </div>
+            </button>
+            <button data-mat="pvc_anthracite" class="mat-btn">
+              <span class="swatch swatch-pvc-ant"></span>
+              <div>
+                <strong>PVC Anthrazit</strong>
+                <small>RAL 7016 Dekor</small>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-title">Bauphysik-Simulation (Vor- &amp; Nachteile)</div>
+          <div class="sim-list" id="simSelector">
+            <button data-sim="standard" class="sim-btn active">
+              <span class="sim-icon">🪟</span>
+              <div>
+                <strong>Studio-Schnittansicht</strong>
+                <small>Reale Materialien &amp; Kammern</small>
+              </div>
+            </button>
+            <button data-sim="thermal_flow" class="sim-btn">
+              <span class="sim-icon">🔥</span>
+              <div>
+                <strong>Wärmestrom &amp; Kondensat</strong>
+                <small>Wärmeverlust, Reflexion &amp; Beschlag</small>
+              </div>
+            </button>
+            <button data-sim="thermography" class="sim-btn">
+              <span class="sim-icon">🌡️</span>
+              <div>
+                <strong>Thermografie (Isothermen)</strong>
+                <small>Temperaturverlauf -5 °C bis +21 °C</small>
+              </div>
+            </button>
+            <button data-sim="acoustic" class="sim-btn">
+              <span class="sim-icon">🔊</span>
+              <div>
+                <strong>Schallschutz-Dämpfung</strong>
+                <small>Schallwellen Außen → Innen</small>
+              </div>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <aside class="panel panel-right">
+        <div class="kpi-header">
+          <span id="eraBadge" class="era-badge">Passivhaus-Niveau • Heute</span>
+          <h2 id="profileTitle">7-Kammer Kunststoffprofil (86 mm) • 3-fach Verglasung</h2>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <span class="kpi-label">Wärmedurchgang (U<sub>w</sub>)</span>
+            <strong id="kpiUw" class="kpi-val good">0,74 W/(m²K)</strong>
+            <div class="bar-track"><div id="barUw" class="bar-fill good" style="width: 92%"></div></div>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Innenscheiben-Temp. (bei -5 °C außen)</span>
+            <strong id="kpiTemp" class="kpi-val good">+19,6 °C</strong>
+            <div class="bar-track"><div id="barTemp" class="bar-fill good" style="width: 90%"></div></div>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Schallschutzwert (R<sub>w</sub>)</span>
+            <strong id="kpiDb" class="kpi-val good">44 dB</strong>
+            <div class="bar-track"><div id="barDb" class="bar-fill good" style="width: 88%"></div></div>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Bautiefe / Kammern</span>
+            <strong id="kpiDepth" class="kpi-val">86 mm / 7 Kammern</strong>
+            <small id="kpiSeal" class="kpi-sub">3 Dichtungsebenen (MD) • Warme Kante</small>
+          </div>
+        </div>
+
+        <div id="condensationAlert" class="alert-box hidden">
+          <strong>⚠️ Tauwasser- &amp; Schimmelrisiko!</strong>
+          <span>Die Innenscheibe kühlt stark ab. Raumluftfeuchte kondensiert sichtbar am Glasrand.</span>
+        </div>
+
+        <div class="pros-cons">
+          <div class="pc-block pros">
+            <h3>✅ Vorteile dieser Konfiguration</h3>
+            <ul id="prosList"></ul>
+          </div>
+          <div class="pc-block cons">
+            <h3>⚖️ Nachteile / Zu beachten</h3>
+            <ul id="consList"></ul>
+          </div>
+        </div>
+
+        <div id="hotspotCard" class="hotspot-card hidden">
+          <div class="hc-top">
+            <span class="hc-tag" id="hcTag">Bauteil-Info</span>
+            <button id="hcClose" class="icon-close" aria-label="Schließen">✕</button>
+          </div>
+          <h4 id="hcTitle">Stahlarmierung</h4>
+          <p id="hcText"></p>
+          <div class="hc-actions">
+            <button id="hcZoomBtn" class="zoom-btn">🔍 Auf Bauteil zoomen &amp; Röntgenblick</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="bottom-slider-card">
+        <div class="slider-header">
+          <div>
+            <strong>Modernisierungs-Regler</strong>
+            <span class="slider-hint">Stufenlos von Altbau-Holzfenster (1-fach) zu Hochleistungs-Kunststoffprofil (3-fach)</span>
+          </div>
+          <div class="mod-readout">
+            Modernisierungsgrad: <strong id="modPercent">100 %</strong>
+          </div>
+        </div>
+
+        <input
+          type="range"
+          id="modernSlider"
+          min="0"
+          max="100"
+          value="100"
+          step="1"
+          aria-label="Modernisierungsgrad einstellen"
+        />
+
+        <div class="slider-stops">
+          <button type="button" class="stop-btn" data-stop="0">
+            <span class="stop-dot"></span>
+            <strong>Altbau ~1965</strong>
+            <small>Holz 56 mm • 1-fach</small>
+          </button>
+          <button type="button" class="stop-btn" data-stop="35">
+            <span class="stop-dot"></span>
+            <strong>Sanierung ~1988</strong>
+            <small>Holz 68 mm • 2-fach Iso</small>
+          </button>
+          <button type="button" class="stop-btn" data-stop="68">
+            <span class="stop-dot"></span>
+            <strong>Standard ~2008</strong>
+            <small>5-Kammer PVC • 2-fach Wärmeschutz</small>
+          </button>
+          <button type="button" class="stop-btn active" data-stop="100">
+            <span class="stop-dot"></span>
+            <strong>Passivhaus Heute</strong>
+            <small>7-Kammer PVC 86 mm • 3-fach</small>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <div id="matrixModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2>Vergleich: 1-fach vs. 2-fach vs. 3-fach Verglasung</h2>
+            <p>Direkte Gegenüberstellung der bauphysikalischen &amp; wirtschaftlichen Eigenschaften</p>
+          </div>
+          <button id="btnCloseMatrix" class="icon-close" aria-label="Schließen">✕</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>Merkmal</th>
+                <th>1-fach Verglasung (Altbau)</th>
+                <th>2-fach Wärmeschutzglas</th>
+                <th>3-fach Wärmeschutzglas</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Scheibenaufbau</strong></td>
+                <td>1 × 4 mm Floatglas (ungedämmt)</td>
+                <td>2 Scheiben + 16 mm Argon + 1× Low-E</td>
+                <td>3 Scheiben + 2× 14 mm Argon + 2× Low-E</td>
+              </tr>
+              <tr>
+                <td><strong>U<sub>g</sub>-Wert (Glas) / U<sub>w</sub> (Fenster)</strong></td>
+                <td class="bad-cell">5,8 / ~5,0 W/(m²K)</td>
+                <td class="mid-cell">1,1 / ~1,25 W/(m²K)</td>
+                <td class="good-cell">0,5 / ~0,74 W/(m²K)</td>
+              </tr>
+              <tr>
+                <td><strong>Oberflächentemp. innen (-5 °C außen)</strong></td>
+                <td class="bad-cell">ca. +5,5 °C (Kältestrahlung)</td>
+                <td class="mid-cell">ca. +16,8 °C (behaglich)</td>
+                <td class="good-cell">ca. +19,6 °C (kein Kaltluftabfall)</td>
+              </tr>
+              <tr>
+                <td><strong>Kondenswasser &amp; Schimmelschutz</strong></td>
+                <td class="bad-cell">Starkes Tauwasser am Glas</td>
+                <td class="mid-cell">Selten (nur bei hoher Luftfeuchte)</td>
+                <td class="good-cell">Maximaler Schutz dank Warmer Kante</td>
+              </tr>
+              <tr>
+                <td><strong>Schallschutz (Standardaufbau)</strong></td>
+                <td>ca. 27–29 dB</td>
+                <td>ca. 34–37 dB</td>
+                <td>ca. 42–45 dB</td>
+              </tr>
+              <tr>
+                <td><strong>Scheibengewicht &amp; Beschlaglast</strong></td>
+                <td class="good-cell">Leicht (~10 kg/m²)</td>
+                <td class="mid-cell">Mittel (~20 kg/m²)</td>
+                <td class="mid-cell">Hoch (~30–35 kg/m², starke Armierung nötig)</td>
+              </tr>
+              <tr>
+                <td><strong>Empfohlener Einsatzbereich</strong></td>
+                <td>Unbeheizte Nebengebäude / Denkmalschutz</td>
+                <td>Altbausanierung mit ungedämmter Fassade</td>
+                <td>Neubau, energetische Komplettsanierung, KfW/BEG</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="modal-footer">
+          <button class="chip-btn" data-apply-preset="0">1-fach Altbau im 3D-Modell zeigen</button>
+          <button class="chip-btn" data-apply-preset="68">2-fach Standard im 3D-Modell zeigen</button>
+          <button class="primary-btn" data-apply-preset="100">3-fach Passivhaus im 3D-Modell zeigen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
